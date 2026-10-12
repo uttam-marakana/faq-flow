@@ -4,7 +4,6 @@ export const FAQ_ANALYTICS_EVENT_TYPES = new Set([
   "faq_expand",
   "faq_search",
   "faq_category_filter",
-  "faq_group_filter",
   "faq_pagination",
 ]);
 
@@ -62,9 +61,7 @@ function normalizeAnalyticsEvent(event) {
     eventType,
     faqId: normalizeOptionalId(event.faqId),
     categoryId: normalizeOptionalId(event.categoryId),
-    groupId: normalizeOptionalId(event.groupId),
     productGid: normalizeOptionalId(event.productGid),
-    collectionGid: normalizeOptionalId(event.collectionGid),
     occurredAt: normalizeOccurredAt(event.occurredAt),
   };
 }

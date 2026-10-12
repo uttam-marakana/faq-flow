@@ -16,14 +16,9 @@ export async function loader({ request }) {
   const url = new URL(request.url);
 
   const productId = url.searchParams.get("product_id")?.trim() || "";
-  const collectionId = url.searchParams.get("collection_id")?.trim() || "";
 
   const productGid = /^\d+$/.test(productId)
     ? `gid://shopify/Product/${productId}`
-    : null;
-
-  const collectionGid = /^\d+$/.test(collectionId)
-    ? `gid://shopify/Collection/${collectionId}`
     : null;
 
   const where = {
@@ -31,51 +26,28 @@ export async function loader({ request }) {
     status: "published",
   };
 
-  if (productGid || collectionGid) {
+  if (productGid) {
     where.OR = [
       {
         products: {
           none: {},
         },
-        collections: {
-          none: {},
+      },
+      {
+        products: {
+          some: {
+            productGid,
+          },
         },
       },
-      ...(productGid
-        ? [
-            {
-              products: {
-                some: {
-                  productGid,
-                },
-              },
-            },
-          ]
-        : []),
-      ...(collectionGid
-        ? [
-            {
-              collections: {
-                some: {
-                  collectionGid,
-                },
-              },
-            },
-          ]
-        : []),
     ];
   }
 
-  const [faqs, categories, groups] = await Promise.all([
+  const [faqs, categories] = await Promise.all([
     prisma.faq.findMany({
       where,
       include: {
         category: true,
-        groups: {
-          include: {
-            group: true,
-          },
-        },
       },
       orderBy: [
         {
@@ -106,23 +78,6 @@ export async function loader({ request }) {
         },
       ],
     }),
-
-    prisma.group.findMany({
-      where: {
-        shop,
-      },
-      orderBy: [
-        {
-          sortOrder: "asc",
-        },
-        {
-          name: "asc",
-        },
-        {
-          id: "asc",
-        },
-      ],
-    }),
   ]);
 
   return Response.json({
@@ -130,7 +85,6 @@ export async function loader({ request }) {
 
     context: {
       productId: productGid,
-      collectionId: collectionGid,
     },
 
     faqs: faqs.map((faq) => ({
@@ -147,21 +101,6 @@ export async function loader({ request }) {
             slug: faq.category.slug,
           }
         : null,
-
-      groups: faq.groups
-        .sort((a, b) => {
-          if (a.sortOrder !== b.sortOrder) {
-            return a.sortOrder - b.sortOrder;
-          }
-
-          return a.group.name.localeCompare(b.group.name);
-        })
-        .map((faqGroup) => ({
-          id: faqGroup.group.id,
-          name: faqGroup.group.name,
-          slug: faqGroup.group.slug,
-          sortOrder: faqGroup.sortOrder,
-        })),
     })),
 
     categories: categories.map((category) => ({
@@ -169,13 +108,6 @@ export async function loader({ request }) {
       name: category.name,
       slug: category.slug,
       sortOrder: category.sortOrder,
-    })),
-
-    groups: groups.map((group) => ({
-      id: group.id,
-      name: group.name,
-      slug: group.slug,
-      sortOrder: group.sortOrder,
     })),
   });
 }

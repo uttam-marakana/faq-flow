@@ -28,7 +28,7 @@ export default function Index() {
             <s-heading>Quick Actions</s-heading>
 
             <s-text tone="neutral">
-              Manage your FAQs and organize them using categories and groups.
+              Manage your FAQs and organize them using categories.
             </s-text>
           </s-stack>
 
@@ -38,8 +38,6 @@ export default function Index() {
             </s-button>
 
             <s-button href="/app/categories">Manage Categories</s-button>
-
-            <s-button href="/app/groups">Manage Groups</s-button>
           </s-stack>
         </s-stack>
       </s-section>
@@ -77,19 +75,6 @@ export default function Index() {
                 gap="base"
               >
                 <s-text>Categories</s-text>
-
-                <s-badge tone="success">Ready</s-badge>
-              </s-stack>
-            </s-box>
-
-            <s-box padding="base" border="base" borderRadius="base">
-              <s-stack
-                direction="inline"
-                justifyContent="space-between"
-                alignItems="center"
-                gap="base"
-              >
-                <s-text>Groups</s-text>
 
                 <s-badge tone="success">Ready</s-badge>
               </s-stack>
@@ -164,7 +149,7 @@ export default function Index() {
                   <s-text>2. Organize with categories</s-text>
 
                   <s-text tone="neutral">
-                    Group related FAQs into categories for easier navigation.
+                    Organize related FAQs into categories for easier navigation.
                   </s-text>
                 </s-stack>
 
@@ -180,26 +165,7 @@ export default function Index() {
                 gap="base"
               >
                 <s-stack direction="block" gap="small">
-                  <s-text>3. Organize with groups</s-text>
-
-                  <s-text tone="neutral">
-                    Create FAQ groups for different storefront experiences.
-                  </s-text>
-                </s-stack>
-
-                <s-button href="/app/groups">Manage Groups</s-button>
-              </s-stack>
-            </s-box>
-
-            <s-box padding="base" border="base" borderRadius="base">
-              <s-stack
-                direction="inline"
-                justifyContent="space-between"
-                alignItems="center"
-                gap="base"
-              >
-                <s-stack direction="block" gap="small">
-                  <s-text>4. Add FAQFlow to your storefront</s-text>
+                  <s-text>3. Add FAQFlow to your storefront</s-text>
 
                   <s-text tone="neutral">
                     Add the FAQFlow Theme App Extension through your Shopify

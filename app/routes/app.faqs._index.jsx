@@ -74,21 +74,9 @@ async function duplicateFaq(shop, faqId) {
       shop,
     },
     include: {
-      groups: {
-        select: {
-          groupId: true,
-          sortOrder: true,
-        },
-      },
       products: {
         select: {
           productGid: true,
-          sortOrder: true,
-        },
-      },
-      collections: {
-        select: {
-          collectionGid: true,
           sortOrder: true,
         },
       },
@@ -110,32 +98,12 @@ async function duplicateFaq(shop, faqId) {
       },
     });
 
-    if (existingFaq.groups.length > 0) {
-      await tx.faqGroup.createMany({
-        data: existingFaq.groups.map((group) => ({
-          faqId: duplicate.id,
-          groupId: group.groupId,
-          sortOrder: group.sortOrder,
-        })),
-      });
-    }
-
     if (existingFaq.products.length > 0) {
       await tx.faqProduct.createMany({
         data: existingFaq.products.map((product) => ({
           faqId: duplicate.id,
           productGid: product.productGid,
           sortOrder: product.sortOrder,
-        })),
-      });
-    }
-
-    if (existingFaq.collections.length > 0) {
-      await tx.faqCollection.createMany({
-        data: existingFaq.collections.map((collection) => ({
-          faqId: duplicate.id,
-          collectionGid: collection.collectionGid,
-          sortOrder: collection.sortOrder,
         })),
       });
     }
@@ -189,26 +157,12 @@ export async function loader({ request }) {
     ...(categoryId ? { categoryId } : {}),
   };
 
-  const [totalFaqs, categories, groups] = await Promise.all([
+  const [totalFaqs, categories] = await Promise.all([
     prisma.faq.count({
       where,
     }),
 
     prisma.category.findMany({
-      where: {
-        shop: session.shop,
-      },
-      orderBy: [
-        {
-          sortOrder: "asc",
-        },
-        {
-          name: "asc",
-        },
-      ],
-    }),
-
-    prisma.group.findMany({
       where: {
         shop: session.shop,
       },
@@ -233,24 +187,9 @@ export async function loader({ request }) {
     include: {
       category: true,
 
-      groups: {
-        include: {
-          group: true,
-        },
-        orderBy: {
-          sortOrder: "asc",
-        },
-      },
-
       products: {
         select: {
           productGid: true,
-        },
-      },
-
-      collections: {
-        select: {
-          collectionGid: true,
         },
       },
     },
@@ -274,7 +213,6 @@ export async function loader({ request }) {
   return {
     faqs,
     categories,
-    groups,
 
     filters: {
       search,
@@ -461,30 +399,21 @@ export async function action({ request }) {
     };
   }
 
-  if (intent === "bulk-group-add" || intent === "bulk-group-remove") {
+  if (intent === "bulk-add-products" || intent === "bulk-clear-products") {
     const faqIds = getFaqIds(formData);
-    const groupId = formData.get("groupId")?.toString().trim() || "";
 
     if (!faqIds.length) {
       return {
         success: false,
-        action: "bulk-group",
+        action: "bulk-targeting",
         error: "Select at least one FAQ.",
-      };
-    }
-
-    if (!groupId) {
-      return {
-        success: false,
-        action: "bulk-group",
-        error: "Select a group.",
       };
     }
 
     if (faqIds.length > PAGE_SIZE) {
       return {
         success: false,
-        action: "bulk-group",
+        action: "bulk-targeting",
         error: "Too many FAQs selected.",
       };
     }
@@ -494,143 +423,19 @@ export async function action({ request }) {
     if (!existingFaqIds) {
       return {
         success: false,
-        action: "bulk-group",
+        action: "bulk-targeting",
         error: "One or more selected FAQs could not be found.",
       };
     }
 
-    const group = await prisma.group.findFirst({
-      where: {
-        id: groupId,
-        shop: session.shop,
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    if (!group) {
-      return {
-        success: false,
-        action: "bulk-group",
-        error: "Selected group was not found.",
-      };
-    }
-
-    if (intent === "bulk-group-add") {
-      let count = 0;
-
-      await prisma.$transaction(async (tx) => {
-        const existingAssignments = await tx.faqGroup.findMany({
-          where: {
-            faqId: {
-              in: existingFaqIds,
-            },
-            groupId,
+    if (intent === "bulk-clear-products") {
+      const result = await prisma.faqProduct.deleteMany({
+        where: {
+          faqId: {
+            in: existingFaqIds,
           },
-          select: {
-            faqId: true,
-          },
-        });
-
-        const existingIds = new Set(
-          existingAssignments.map((item) => item.faqId),
-        );
-
-        const newAssignments = existingFaqIds
-          .filter((faqId) => !existingIds.has(faqId))
-          .map((faqId) => ({
-            faqId,
-            groupId,
-            sortOrder: 0,
-          }));
-
-        if (newAssignments.length > 0) {
-          const result = await tx.faqGroup.createMany({
-            data: newAssignments,
-          });
-
-          count = result.count;
-        }
-      });
-
-      return {
-        success: true,
-        action: "bulk-group-add",
-        count,
-      };
-    }
-
-    const result = await prisma.faqGroup.deleteMany({
-      where: {
-        faqId: {
-          in: existingFaqIds,
         },
-        groupId,
-      },
-    });
-
-    return {
-      success: true,
-      action: "bulk-group-remove",
-      count: result.count,
-    };
-  }
-
-  if (
-    intent === "bulk-add-products" ||
-    intent === "bulk-add-collections" ||
-    intent === "bulk-clear-products" ||
-    intent === "bulk-clear-collections"
-  ) {
-    const faqIds = getFaqIds(formData);
-
-    if (!faqIds.length) {
-      return {
-        success: false,
-        action: "bulk-targeting",
-        error: "Select at least one FAQ.",
-      };
-    }
-
-    if (faqIds.length > PAGE_SIZE) {
-      return {
-        success: false,
-        action: "bulk-targeting",
-        error: "Too many FAQs selected.",
-      };
-    }
-
-    const existingFaqIds = await getOwnedFaqIds(session.shop, faqIds);
-
-    if (!existingFaqIds) {
-      return {
-        success: false,
-        action: "bulk-targeting",
-        error: "One or more selected FAQs could not be found.",
-      };
-    }
-
-    if (
-      intent === "bulk-clear-products" ||
-      intent === "bulk-clear-collections"
-    ) {
-      const result =
-        intent === "bulk-clear-products"
-          ? await prisma.faqProduct.deleteMany({
-              where: {
-                faqId: {
-                  in: existingFaqIds,
-                },
-              },
-            })
-          : await prisma.faqCollection.deleteMany({
-              where: {
-                faqId: {
-                  in: existingFaqIds,
-                },
-              },
-            });
+      });
 
       return {
         success: true,
@@ -639,16 +444,10 @@ export async function action({ request }) {
       };
     }
 
-    const fieldName =
-      intent === "bulk-add-products" ? "productGids" : "collectionGids";
-
-    const resourceType =
-      intent === "bulk-add-products" ? "Product" : "Collection";
-
     const rawGids = [
       ...new Set(
         formData
-          .getAll(fieldName)
+          .getAll("productGids")
           .map((value) => value?.toString().trim())
           .filter(Boolean),
       ),
@@ -658,7 +457,7 @@ export async function action({ request }) {
       return {
         success: false,
         action: "bulk-targeting",
-        error: `Select at least one ${resourceType.toLowerCase()}.`,
+        error: "Select at least one product.",
       };
     }
 
@@ -671,87 +470,51 @@ export async function action({ request }) {
     }
 
     const normalizedGids = rawGids.map((gid) =>
-      normalizeShopifyGid(gid, resourceType),
+      normalizeShopifyGid(gid, "Product"),
     );
 
     if (normalizedGids.some((gid) => !gid)) {
       return {
         success: false,
         action: "bulk-targeting",
-        error: `One or more selected ${resourceType.toLowerCase()} IDs are invalid.`,
+        error: "One or more selected product IDs are invalid.",
       };
     }
 
     let addedCount = 0;
 
     await prisma.$transaction(async (tx) => {
-      if (intent === "bulk-add-products") {
-        for (const faqId of existingFaqIds) {
-          const existingTargets = await tx.faqProduct.findMany({
-            where: {
+      for (const faqId of existingFaqIds) {
+        const existingTargets = await tx.faqProduct.findMany({
+          where: {
+            faqId,
+            productGid: {
+              in: normalizedGids,
+            },
+          },
+          select: {
+            productGid: true,
+          },
+        });
+
+        const existingTargetIds = new Set(
+          existingTargets.map((target) => target.productGid),
+        );
+
+        const missingTargets = normalizedGids.filter(
+          (gid) => !existingTargetIds.has(gid),
+        );
+
+        if (missingTargets.length > 0) {
+          const result = await tx.faqProduct.createMany({
+            data: missingTargets.map((productGid) => ({
               faqId,
-              productGid: {
-                in: normalizedGids,
-              },
-            },
-            select: {
-              productGid: true,
-            },
+              productGid,
+              sortOrder: 0,
+            })),
           });
 
-          const existingTargetIds = new Set(
-            existingTargets.map((target) => target.productGid),
-          );
-
-          const missingTargets = normalizedGids.filter(
-            (gid) => !existingTargetIds.has(gid),
-          );
-
-          if (missingTargets.length > 0) {
-            const result = await tx.faqProduct.createMany({
-              data: missingTargets.map((productGid) => ({
-                faqId,
-                productGid,
-                sortOrder: 0,
-              })),
-            });
-
-            addedCount += result.count;
-          }
-        }
-      } else {
-        for (const faqId of existingFaqIds) {
-          const existingTargets = await tx.faqCollection.findMany({
-            where: {
-              faqId,
-              collectionGid: {
-                in: normalizedGids,
-              },
-            },
-            select: {
-              collectionGid: true,
-            },
-          });
-
-          const existingTargetIds = new Set(
-            existingTargets.map((target) => target.collectionGid),
-          );
-
-          const missingTargets = normalizedGids.filter(
-            (gid) => !existingTargetIds.has(gid),
-          );
-
-          if (missingTargets.length > 0) {
-            const result = await tx.faqCollection.createMany({
-              data: missingTargets.map((collectionGid) => ({
-                faqId,
-                collectionGid,
-                sortOrder: 0,
-              })),
-            });
-
-            addedCount += result.count;
-          }
+          addedCount += result.count;
         }
       }
     });
@@ -929,35 +692,13 @@ function getSuccessMessage(actionData) {
         actionData.count === 1 ? "FAQ was" : "FAQs were"
       } updated with the selected category.`;
 
-    case "bulk-group-add":
-      return `${actionData.count} ${
-        actionData.count === 1 ? "FAQ was" : "FAQs were"
-      } assigned to the group.`;
-
-    case "bulk-group-remove":
-      return `${actionData.count} ${
-        actionData.count === 1
-          ? "FAQ group assignment was"
-          : "FAQ group assignments were"
-      } removed.`;
-
     case "bulk-add-products":
       return `${actionData.count} product ${
         actionData.count === 1 ? "target was" : "targets were"
       } added.`;
 
-    case "bulk-add-collections":
-      return `${actionData.count} collection ${
-        actionData.count === 1 ? "target was" : "targets were"
-      } added.`;
-
     case "bulk-clear-products":
       return `${actionData.count} product ${
-        actionData.count === 1 ? "target was" : "targets were"
-      } cleared.`;
-
-    case "bulk-clear-collections":
-      return `${actionData.count} collection ${
         actionData.count === 1 ? "target was" : "targets were"
       } cleared.`;
 
@@ -978,7 +719,7 @@ function getSuccessMessage(actionData) {
 }
 
 export default function FAQs() {
-  const { faqs, categories, groups, filters, pagination } = useLoaderData();
+  const { faqs, categories, filters, pagination } = useLoaderData();
 
   const actionData = useActionData();
   const navigation = useNavigation();
@@ -988,8 +729,6 @@ export default function FAQs() {
   const [selectedFaqIds, setSelectedFaqIds] = React.useState([]);
 
   const [bulkCategoryId, setBulkCategoryId] = React.useState("");
-
-  const [bulkGroupId, setBulkGroupId] = React.useState("");
 
   const [clientError, setClientError] = React.useState("");
 
@@ -1111,23 +850,7 @@ export default function FAQs() {
     setBulkCategoryId("");
   }
 
-  function handleBulkGroup(intent) {
-    if (!selectedVisibleFaqIds.length || !bulkGroupId) {
-      return;
-    }
-
-    const formData = buildBulkFormData(intent);
-
-    formData.append("groupId", bulkGroupId);
-
-    submit(formData, {
-      method: "post",
-    });
-
-    setBulkGroupId("");
-  }
-
-  async function handleBulkResourcePick(resourceType) {
+  async function handleBulkProductPick() {
     if (!selectedVisibleFaqIds.length) {
       return;
     }
@@ -1136,15 +859,12 @@ export default function FAQs() {
 
     try {
       const selected = await shopify.resourcePicker({
-        type: resourceType,
+        type: "product",
         action: "add",
         multiple: true,
-        filter:
-          resourceType === "product"
-            ? {
-                variants: false,
-              }
-            : undefined,
+        filter: {
+          variants: false,
+        },
       });
 
       if (!selected) {
@@ -1158,18 +878,10 @@ export default function FAQs() {
         return;
       }
 
-      const intent =
-        resourceType === "product"
-          ? "bulk-add-products"
-          : "bulk-add-collections";
-
-      const formData = buildBulkFormData(intent);
+      const formData = buildBulkFormData("bulk-add-products");
 
       selected.forEach((resource) => {
-        formData.append(
-          resourceType === "product" ? "productGids" : "collectionGids",
-          resource.id,
-        );
+        formData.append("productGids", resource.id);
       });
 
       submit(formData, {
@@ -1178,24 +890,17 @@ export default function FAQs() {
     } catch (error) {
       console.error("FAQFlow bulk resource picker error:", error);
 
-      setClientError(
-        `Unable to select ${
-          resourceType === "product" ? "products" : "collections"
-        }.`,
-      );
+      setClientError("Unable to select products.");
     }
   }
 
-  function handleClearTargets(targetType) {
+  function handleClearProductTargets() {
     if (!selectedVisibleFaqIds.length) {
       return;
     }
 
-    const label =
-      targetType === "products" ? "product targeting" : "collection targeting";
-
     const confirmed = window.confirm(
-      `Clear ${label} from ${selectedVisibleFaqIds.length} selected ${
+      `Clear product targeting from ${selectedVisibleFaqIds.length} selected ${
         selectedVisibleFaqIds.length === 1 ? "FAQ" : "FAQs"
       }?`,
     );
@@ -1204,12 +909,7 @@ export default function FAQs() {
       return;
     }
 
-    const intent =
-      targetType === "products"
-        ? "bulk-clear-products"
-        : "bulk-clear-collections";
-
-    submit(buildBulkFormData(intent), {
+    submit(buildBulkFormData("bulk-clear-products"), {
       method: "post",
     });
   }
@@ -1474,69 +1174,23 @@ export default function FAQs() {
                   </s-button>
                 </s-stack>
 
-                <s-stack direction="inline" gap="base" alignItems="end">
-                  <s-select
-                    label="Group"
-                    value={bulkGroupId}
-                    onChange={(event) =>
-                      setBulkGroupId(event.currentTarget.value)
-                    }
-                  >
-                    <s-option value="">Select group</s-option>
-
-                    {groups.map((group) => (
-                      <s-option key={group.id} value={group.id}>
-                        {group.name}
-                      </s-option>
-                    ))}
-                  </s-select>
-
-                  <s-button
-                    onClick={() => handleBulkGroup("bulk-group-add")}
-                    disabled={isSubmitting || !bulkGroupId}
-                  >
-                    Add group
-                  </s-button>
-
-                  <s-button
-                    onClick={() => handleBulkGroup("bulk-group-remove")}
-                    disabled={isSubmitting || !bulkGroupId}
-                  >
-                    Remove group
-                  </s-button>
-                </s-stack>
-
                 <s-divider />
 
                 <s-stack direction="inline" gap="small">
                   <s-text emphasis="strong">Targeting</s-text>
 
                   <s-button
-                    onClick={() => handleBulkResourcePick("product")}
+                    onClick={handleBulkProductPick}
                     disabled={isSubmitting}
                   >
                     Add products
                   </s-button>
 
                   <s-button
-                    onClick={() => handleBulkResourcePick("collection")}
-                    disabled={isSubmitting}
-                  >
-                    Add collections
-                  </s-button>
-
-                  <s-button
-                    onClick={() => handleClearTargets("products")}
+                    onClick={handleClearProductTargets}
                     disabled={isSubmitting}
                   >
                     Clear products
-                  </s-button>
-
-                  <s-button
-                    onClick={() => handleClearTargets("collections")}
-                    disabled={isSubmitting}
-                  >
-                    Clear collections
                   </s-button>
                 </s-stack>
               </s-stack>
@@ -1616,27 +1270,12 @@ export default function FAQs() {
                             {faq.category?.name || "General FAQs"}
                           </s-badge>
 
-                          {faq.groups?.map((faqGroup) => (
-                            <s-badge key={faqGroup.groupId}>
-                              {faqGroup.group.name}
-                            </s-badge>
-                          ))}
-
                           {faq.products?.length > 0 ? (
                             <s-badge>
                               {faq.products.length}{" "}
                               {faq.products.length === 1
                                 ? "product"
                                 : "products"}
-                            </s-badge>
-                          ) : null}
-
-                          {faq.collections?.length > 0 ? (
-                            <s-badge>
-                              {faq.collections.length}{" "}
-                              {faq.collections.length === 1
-                                ? "collection"
-                                : "collections"}
                             </s-badge>
                           ) : null}
                         </s-stack>

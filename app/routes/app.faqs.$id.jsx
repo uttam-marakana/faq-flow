@@ -13,7 +13,6 @@ import { useAppBridge } from "@shopify/app-bridge-react";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { faqHtmlToText, sanitizeFaqHtml } from "../utils/sanitizeHtml.server";
-import { SECURITY_LIMITS, normalizeIdList } from "../utils/security.server";
 import RichTextEditor from "../components/RichTextEditor";
 
 import "../styles/rich-text-editor.css";
@@ -23,30 +22,14 @@ export async function loader({ request, params }) {
 
   const { id } = params;
 
-  const [categories, groups] = await Promise.all([
-    prisma.category.findMany({
-      where: {
-        shop: session.shop,
-      },
-      orderBy: {
-        name: "asc",
-      },
-    }),
-
-    prisma.group.findMany({
-      where: {
-        shop: session.shop,
-      },
-      orderBy: [
-        {
-          sortOrder: "asc",
-        },
-        {
-          name: "asc",
-        },
-      ],
-    }),
-  ]);
+  const categories = await prisma.category.findMany({
+    where: {
+      shop: session.shop,
+    },
+    orderBy: {
+      name: "asc",
+    },
+  });
 
   if (id === "new") {
     return {
@@ -59,10 +42,7 @@ export async function loader({ request, params }) {
         sortOrder: 0,
       },
       categories,
-      groups,
-      selectedGroupIds: [],
       selectedProductGids: [],
-      selectedCollectionGids: [],
       isNew: true,
     };
   }
@@ -73,23 +53,9 @@ export async function loader({ request, params }) {
       shop: session.shop,
     },
     include: {
-      groups: {
-        select: {
-          groupId: true,
-        },
-      },
       products: {
         select: {
           productGid: true,
-          sortOrder: true,
-        },
-        orderBy: {
-          sortOrder: "asc",
-        },
-      },
-      collections: {
-        select: {
-          collectionGid: true,
           sortOrder: true,
         },
         orderBy: {
@@ -108,12 +74,7 @@ export async function loader({ request, params }) {
   return {
     faq,
     categories,
-    groups,
-    selectedGroupIds: faq.groups.map((group) => group.groupId),
     selectedProductGids: faq.products.map((product) => product.productGid),
-    selectedCollectionGids: faq.collections.map(
-      (collection) => collection.collectionGid,
-    ),
     isNew: false,
   };
 }
@@ -165,33 +126,10 @@ export async function action({ request, params }) {
 
   const rawCategoryId = formData.get("categoryId")?.toString().trim();
 
-  const groupIds = normalizeIdList(
-    formData.getAll("groupIds"),
-    SECURITY_LIMITS.groupIds,
-  );
-
-  if (!groupIds) {
-    return {
-      success: false,
-      errors: {
-        groups: "Too many groups were selected.",
-      },
-    };
-  }
-
   const productGids = [
     ...new Set(
       formData
         .getAll("productGids")
-        .map((value) => value.toString().trim())
-        .filter(Boolean),
-    ),
-  ];
-
-  const collectionGids = [
-    ...new Set(
-      formData
-        .getAll("collectionGids")
         .map((value) => value.toString().trim())
         .filter(Boolean),
     ),
@@ -234,9 +172,7 @@ export async function action({ request, params }) {
         categoryId,
         status,
         sortOrder: sortOrderValue,
-        groupIds,
         productGids,
-        collectionGids,
       },
     };
   }
@@ -261,48 +197,7 @@ export async function action({ request, params }) {
           categoryId,
           status,
           sortOrder: sortOrderValue,
-          groupIds,
           productGids,
-          collectionGids,
-        },
-      };
-    }
-  }
-
-  if (groupIds.length > 0) {
-    const validGroups = await prisma.group.findMany({
-      where: {
-        shop: session.shop,
-        id: {
-          in: groupIds,
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    const validGroupIds = new Set(validGroups.map((group) => group.id));
-
-    const hasInvalidGroup = groupIds.some(
-      (groupId) => !validGroupIds.has(groupId),
-    );
-
-    if (hasInvalidGroup) {
-      return {
-        success: false,
-        errors: {
-          groups: "One or more selected groups are invalid.",
-        },
-        values: {
-          question,
-          answer,
-          categoryId,
-          status,
-          sortOrder: sortOrderValue,
-          groupIds,
-          productGids,
-          collectionGids,
         },
       };
     }
@@ -325,31 +220,11 @@ export async function action({ request, params }) {
         },
       });
 
-      if (groupIds.length > 0) {
-        await tx.faqGroup.createMany({
-          data: groupIds.map((groupId, index) => ({
-            faqId: faq.id,
-            groupId,
-            sortOrder: index,
-          })),
-        });
-      }
-
       if (productGids.length > 0) {
         await tx.faqProduct.createMany({
           data: productGids.map((productGid, index) => ({
             faqId: faq.id,
             productGid,
-            sortOrder: index,
-          })),
-        });
-      }
-
-      if (collectionGids.length > 0) {
-        await tx.faqCollection.createMany({
-          data: collectionGids.map((collectionGid, index) => ({
-            faqId: faq.id,
-            collectionGid,
             sortOrder: index,
           })),
         });
@@ -381,49 +256,17 @@ export async function action({ request, params }) {
       data,
     });
 
-    await tx.faqGroup.deleteMany({
-      where: {
-        faqId: existingFaq.id,
-      },
-    });
-
     await tx.faqProduct.deleteMany({
       where: {
         faqId: existingFaq.id,
       },
     });
 
-    await tx.faqCollection.deleteMany({
-      where: {
-        faqId: existingFaq.id,
-      },
-    });
-
-    if (groupIds.length > 0) {
-      await tx.faqGroup.createMany({
-        data: groupIds.map((groupId, index) => ({
-          faqId: existingFaq.id,
-          groupId,
-          sortOrder: index,
-        })),
-      });
-    }
-
     if (productGids.length > 0) {
       await tx.faqProduct.createMany({
         data: productGids.map((productGid, index) => ({
           faqId: existingFaq.id,
           productGid,
-          sortOrder: index,
-        })),
-      });
-    }
-
-    if (collectionGids.length > 0) {
-      await tx.faqCollection.createMany({
-        data: collectionGids.map((collectionGid, index) => ({
-          faqId: existingFaq.id,
-          collectionGid,
           sortOrder: index,
         })),
       });
@@ -437,10 +280,7 @@ export default function FAQForm() {
   const {
     faq,
     categories,
-    groups,
-    selectedGroupIds,
     selectedProductGids,
-    selectedCollectionGids,
     isNew,
   } = useLoaderData();
 
@@ -448,10 +288,6 @@ export default function FAQForm() {
 
   const [productSelections, setProductSelections] =
     useState(selectedProductGids);
-
-  const [collectionSelections, setCollectionSelections] = useState(
-    selectedCollectionGids,
-  );
 
   const actionData = useActionData();
   const navigation = useNavigation();
@@ -467,9 +303,7 @@ export default function FAQForm() {
     categoryId: faq.categoryId || "",
     status: faq.status || "draft",
     sortOrder: faq.sortOrder ?? 0,
-    groupIds: selectedGroupIds,
     productGids: selectedProductGids,
-    collectionGids: selectedCollectionGids,
   };
 
   function handleDelete() {
@@ -517,29 +351,6 @@ export default function FAQForm() {
     );
   };
 
-  const handleSelectCollections = async () => {
-    const selected = await shopify.resourcePicker({
-      type: "collection",
-      action: "select",
-      multiple: true,
-      selectionIds: collectionSelections.map((id) => ({
-        id,
-      })),
-    });
-
-    if (selected === undefined) {
-      return;
-    }
-
-    setCollectionSelections(selected.map((collection) => collection.id));
-  };
-
-  const handleRemoveCollection = (collectionGid) => {
-    setCollectionSelections((current) =>
-      current.filter((id) => id !== collectionGid),
-    );
-  };
-
   return (
     <s-page heading={isNew ? "Create FAQ" : "Edit FAQ"}>
       <s-link slot="breadcrumb-actions" href="/app/faqs">
@@ -564,15 +375,6 @@ export default function FAQForm() {
             type="hidden"
             name="productGids"
             value={productGid}
-          />
-        ))}
-
-        {collectionSelections.map((collectionGid) => (
-          <input
-            key={collectionGid}
-            type="hidden"
-            name="collectionGids"
-            value={collectionGid}
           />
         ))}
 
@@ -619,43 +421,11 @@ export default function FAQForm() {
             <s-divider />
 
             <s-stack direction="block" gap="base">
-              <s-heading>Groups</s-heading>
-
-              <s-text color="subdued">
-                Assign this FAQ to one or more groups.
-              </s-text>
-
-              {groups.length === 0 ? (
-                <s-text color="subdued">
-                  No groups have been created yet.
-                </s-text>
-              ) : (
-                <s-stack direction="block" gap="small">
-                  {groups.map((group) => (
-                    <s-checkbox
-                      key={group.id}
-                      name="groupIds"
-                      value={group.id}
-                      label={group.name}
-                      checked={values.groupIds.includes(group.id)}
-                    />
-                  ))}
-                </s-stack>
-              )}
-
-              {errors.groups ? (
-                <s-text tone="critical">{errors.groups}</s-text>
-              ) : null}
-            </s-stack>
-
-            <s-divider />
-
-            <s-stack direction="block" gap="base">
               <s-heading>Targeting</s-heading>
 
               <s-text color="subdued">
                 Control where this FAQ appears by assigning it to specific
-                Shopify products or collections.
+                Shopify products.
               </s-text>
 
               <s-stack direction="block" gap="base">
@@ -704,56 +474,6 @@ export default function FAQForm() {
                     </s-stack>
                   ) : (
                     <s-text color="subdued">No products selected.</s-text>
-                  )}
-                </s-stack>
-
-                <s-stack direction="block" gap="small">
-                  <s-text emphasis="strong">Collections</s-text>
-
-                  <s-text color="subdued">
-                    Show this FAQ only on selected collections.
-                  </s-text>
-
-                  <s-button
-                    type="button"
-                    variant="secondary"
-                    onClick={handleSelectCollections}
-                  >
-                    {collectionSelections.length > 0
-                      ? "Edit selected collections"
-                      : "Select collections"}
-                  </s-button>
-
-                  {collectionSelections.length > 0 ? (
-                    <s-stack direction="block" gap="small">
-                      <s-text>
-                        {collectionSelections.length} collection
-                        {collectionSelections.length === 1 ? "" : "s"} selected.
-                      </s-text>
-
-                      {collectionSelections.map((collectionGid) => (
-                        <s-stack
-                          key={collectionGid}
-                          direction="inline"
-                          gap="small"
-                          alignItems="center"
-                        >
-                          <s-text>{collectionGid}</s-text>
-
-                          <s-button
-                            type="button"
-                            variant="tertiary"
-                            onClick={() =>
-                              handleRemoveCollection(collectionGid)
-                            }
-                          >
-                            Remove
-                          </s-button>
-                        </s-stack>
-                      ))}
-                    </s-stack>
-                  ) : (
-                    <s-text color="subdued">No collections selected.</s-text>
                   )}
                 </s-stack>
               </s-stack>

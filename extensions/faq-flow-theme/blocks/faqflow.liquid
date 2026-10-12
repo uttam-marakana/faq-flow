@@ -7,8 +7,6 @@
   data-show-search="{{ block.settings.show_search }}"
   data-show-categories="{{ block.settings.show_categories }}"
   data-default-category="{{ block.settings.default_category | escape }}"
-  data-show-groups="{{ block.settings.show_groups }}"
-  data-default-group="{{ block.settings.default_group | escape }}"
   data-category-style="{{ block.settings.category_style }}"
   data-layout-style="{{ block.settings.layout_style }}"
   data-accordion-style="{{ block.settings.accordion_style }}"
@@ -16,7 +14,6 @@
   data-pagination-size="{{ block.settings.pagination_size }}"
   data-enable-json-ld="{{ block.settings.enable_json_ld }}"
   data-product-id="{% if product %}{{ product.id }}{% endif %}"
-  data-collection-id="{% if collection %}{{ collection.id }}{% endif %}"
   style="
     --faqflow-heading-align: {{ block.settings.heading_alignment }};
     --faqflow-accent-color: {{ block.settings.accent_color }};
@@ -68,12 +65,6 @@
       ></div>
     </div>
   {% endif %}
-
-  <div
-    class="faqflow__groups"
-    data-faqflow-groups
-    hidden
-  ></div>
 
   <div
     class="faqflow__categories"
@@ -217,18 +208,6 @@
       "id": "default_category",
       "label": "Default category slug",
       "info": "Optional. Leave blank to show all categories."
-    },
-    {
-      "type": "checkbox",
-      "id": "show_groups",
-      "label": "Show groups",
-      "default": false
-    },
-    {
-      "type": "text",
-      "id": "default_group",
-      "label": "Default group slug",
-      "info": "Optional. Leave blank to show all groups."
     },
     {
       "type": "header",
