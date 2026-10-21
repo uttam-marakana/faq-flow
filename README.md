@@ -2,7 +2,7 @@
 
 FAQFlow is an embedded Shopify app for creating, organizing, publishing, and managing frequently asked questions for Shopify stores.
 
-The project is built with React Router, Shopify's React Router app framework, Polaris Web Components, Prisma, and SQLite for the current development database.
+The project is built with React Router, Shopify's React Router app framework, Polaris Web Components, and Prisma backed by PostgreSQL.
 
 ## Current Status
 
@@ -39,7 +39,7 @@ Current functionality includes:
 | Shopify App React Router | Shopify authentication and embedded app integration |
 | Polaris Web Components | Shopify admin UI |
 | Prisma | Database ORM |
-| SQLite | Current development database |
+| PostgreSQL | Application data and Shopify sessions |
 | Vite | Build tooling |
 | ESLint | Code quality |
 | Shopify CLI | App development and deployment |
@@ -53,6 +53,7 @@ faq-flow/
 │   │   └── PageLoading.jsx
 │   ├── routes/
 │   │   ├── app.jsx
+│   │   ├── healthz.jsx
 │   │   ├── app._index.jsx
 │   │   ├── app.faqs._index.jsx
 │   │   ├── app.faqs.$id.jsx
@@ -131,7 +132,9 @@ Slug: shipping
 
 ## Database
 
-The current development database uses SQLite with Prisma.
+PostgreSQL is the only supported application database. Set `DATABASE_URL` to a
+PostgreSQL connection URL in every environment; do not use a SQLite URL. A local
+PostgreSQL server can use the example value in `.env.example`.
 
 The main models are:
 
@@ -154,32 +157,46 @@ An FAQ may also remain uncategorized.
 Generate Prisma Client:
 
 ```bash
-npx prisma generate
+npm exec prisma generate
 ```
 
 Validate the schema:
 
 ```bash
-npx prisma validate
+npm exec prisma validate
 ```
 
-Check migration status:
+Check migration status and deploy checked-in migrations:
 
 ```bash
-npx prisma migrate status
+npm exec prisma migrate status
+npm run migrate:deploy
 ```
 
-Create a development migration:
+Create a migration during development:
 
 ```bash
-npx prisma migrate dev
+npm exec prisma migrate dev -- --name describe_change
 ```
 
-Deploy existing migrations:
+PostgreSQL migrations replace the previous SQLite-only migration history. A new
+PostgreSQL database must be empty before applying the initial migration. The
+legacy SQLite database is not modified by this migration.
+
+To preserve records from `prisma/dev.sqlite`, first apply the PostgreSQL
+migrations, install the PostgreSQL command-line client (`psql`), set
+`DATABASE_URL` to the target database, then run:
 
 ```bash
-npx prisma migrate deploy
+python3 scripts/import-sqlite-to-postgres.py --dry-run
+python3 scripts/import-sqlite-to-postgres.py
 ```
+
+The importer copies sessions, FAQs, categories, groups, targeting records, and
+analytics events in one transaction. It refuses to import if any application
+table in PostgreSQL already contains rows. Take a database backup before
+importing, and keep the SQLite file until the imported records have been
+verified.
 
 ## Prerequisites
 
@@ -209,13 +226,13 @@ npm install
 Generate Prisma Client:
 
 ```bash
-npx prisma generate
+npm exec prisma generate
 ```
 
 Apply development migrations:
 
 ```bash
-npx prisma migrate dev
+npm exec prisma migrate dev
 ```
 
 ## Local Development
@@ -238,7 +255,10 @@ The Shopify CLI provides the local app URL and handles the development app confi
 
 Secrets and environment-specific values must not be committed to Git.
 
-Use a local `.env` file when required by the Shopify app configuration.
+Copy `.env.example` to `.env` for local development and supply a PostgreSQL
+`DATABASE_URL` plus Shopify app credentials. In production, inject secrets
+through the hosting platform's secret manager; do not bake `.env` files into
+images.
 
 Do not commit:
 
@@ -389,7 +409,19 @@ The roadmap may evolve as implementation and testing progress.
 - Category ownership is validated before assignment.
 - FAQ ownership is validated before update and delete operations.
 - Environment secrets are excluded from Git.
-- Production deployment should use a persistent production database rather than the local SQLite development database.
+- Production deployment requires a managed or otherwise durable PostgreSQL
+database. Run `npm run migrate:deploy` once as a release step before starting
+new app instances; do not run migrations concurrently from each replica.
+`/healthz` is an unauthenticated readiness endpoint that checks the database
+connection and returns HTTP 503 when PostgreSQL is unavailable.
+
+The Docker image builds with development dependencies in a separate stage,
+contains only production Node dependencies, runs as the unprivileged `node`
+user, and includes a `/healthz` container health check. Configure the deployment
+platform with `DATABASE_URL`, `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`,
+`SHOPIFY_APP_URL`, and `SCOPES`. Update `application_url` and OAuth redirect
+URLs in the Shopify app configuration to match the production hostname before
+deploying.
 
 ## QA
 
