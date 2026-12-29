@@ -2,7 +2,7 @@
 
 FAQFlow is an embedded Shopify app for creating, organizing, publishing, and managing frequently asked questions for Shopify stores.
 
-The project is built with React Router, Shopify's React Router app framework, Polaris Web Components, and Prisma backed by PostgreSQL.
+The project is built with React Router, Shopify's React Router app framework, Polaris Web Components, and Prisma backed by MySQL.
 
 ## Current Status
 
@@ -39,7 +39,7 @@ Current functionality includes:
 | Shopify App React Router | Shopify authentication and embedded app integration |
 | Polaris Web Components | Shopify admin UI |
 | Prisma | Database ORM |
-| PostgreSQL | Application data and Shopify sessions |
+| MySQL | Application data and Shopify sessions |
 | Vite | Build tooling |
 | ESLint | Code quality |
 | Shopify CLI | App development and deployment |
@@ -132,27 +132,44 @@ Slug: shipping
 
 ## Database
 
-PostgreSQL is the only supported application database. Set `DATABASE_URL` to a
-PostgreSQL connection URL in every environment; do not use a SQLite URL. A local
-PostgreSQL server can use the example value in `.env.example`.
+MySQL is the supported application database. Set `DATABASE_URL` to a MySQL
+connection URL in every environment; do not use a SQLite URL. A local MySQL
+server can use the example value in `.env.example`.
 
 The main models are:
 
 - `Session` — Shopify authentication sessions
 - `Category` — FAQ categories
 - `Faq` — FAQ records
+- `FaqProduct` — Product-specific FAQ assignments
+- `FaqAnalyticsEvent` — Storefront FAQ analytics events
 
 The FAQ relationship is:
 
 ```text
 Category
    │
-   └── Faq[]
+   └── Faq[] ── FaqProduct[]
 ```
 
 An FAQ may also remain uncategorized.
 
-### Prisma Commands
+### MySQL Setup
+
+1. Ensure a MySQL server is running locally or remotely.
+2. Create the database:
+
+```bash
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS faqflow;"
+```
+
+3. Copy `.env.example` to `.env` and configure `DATABASE_URL`:
+
+```env
+DATABASE_URL="mysql://root:password@localhost:3306/faqflow"
+```
+
+### Prisma & Database Commands
 
 Generate Prisma Client:
 
@@ -166,6 +183,18 @@ Validate the schema:
 npm exec prisma validate
 ```
 
+Push the schema directly to MySQL (for local development without migration files):
+
+```bash
+npm exec prisma db push
+```
+
+Create and apply a migration during development:
+
+```bash
+npm exec prisma migrate dev -- --name init
+```
+
 Check migration status and deploy checked-in migrations:
 
 ```bash
@@ -173,30 +202,17 @@ npm exec prisma migrate status
 npm run migrate:deploy
 ```
 
-Create a migration during development:
+Open Prisma Studio to inspect database records:
 
 ```bash
-npm exec prisma migrate dev -- --name describe_change
+npm exec prisma studio
 ```
 
-PostgreSQL migrations replace the previous SQLite-only migration history. A new
-PostgreSQL database must be empty before applying the initial migration. The
-legacy SQLite database is not modified by this migration.
-
-To preserve records from `prisma/dev.sqlite`, first apply the PostgreSQL
-migrations, install the PostgreSQL command-line client (`psql`), set
-`DATABASE_URL` to the target database, then run:
+Run the combined setup script (generates Prisma Client and deploys migrations):
 
 ```bash
-python3 scripts/import-sqlite-to-postgres.py --dry-run
-python3 scripts/import-sqlite-to-postgres.py
+npm run setup
 ```
-
-The importer copies sessions, FAQs, categories, groups, targeting records, and
-analytics events in one transaction. It refuses to import if any application
-table in PostgreSQL already contains rows. Take a database backup before
-importing, and keep the SQLite file until the imported records have been
-verified.
 
 ## Prerequisites
 
@@ -204,6 +220,7 @@ Install the following before development:
 
 - Node.js compatible with the project engine requirement
 - npm
+- MySQL (local or remote instance)
 - Shopify CLI
 - A Shopify Partner account
 - A Shopify development store
@@ -229,10 +246,10 @@ Generate Prisma Client:
 npm exec prisma generate
 ```
 
-Apply development migrations:
+Apply development migrations (or push the schema directly with `npm exec prisma db push`):
 
 ```bash
-npm exec prisma migrate dev
+npm exec prisma migrate dev -- --name init
 ```
 
 ## Local Development
@@ -255,7 +272,7 @@ The Shopify CLI provides the local app URL and handles the development app confi
 
 Secrets and environment-specific values must not be committed to Git.
 
-Copy `.env.example` to `.env` for local development and supply a PostgreSQL
+Copy `.env.example` to `.env` for local development and supply a MySQL
 `DATABASE_URL` plus Shopify app credentials. In production, inject secrets
 through the hosting platform's secret manager; do not bake `.env` files into
 images.
@@ -387,7 +404,6 @@ Planned work includes the storefront-facing FAQ experience, including the theme 
 
 Planned product areas include:
 
-- FAQ groups
 - Advanced FAQ organization
 - Storefront search and filtering
 - FAQ customization
@@ -409,11 +425,11 @@ The roadmap may evolve as implementation and testing progress.
 - Category ownership is validated before assignment.
 - FAQ ownership is validated before update and delete operations.
 - Environment secrets are excluded from Git.
-- Production deployment requires a managed or otherwise durable PostgreSQL
+- Production deployment requires a managed or otherwise durable MySQL
 database. Run `npm run migrate:deploy` once as a release step before starting
 new app instances; do not run migrations concurrently from each replica.
 `/healthz` is an unauthenticated readiness endpoint that checks the database
-connection and returns HTTP 503 when PostgreSQL is unavailable.
+connection and returns HTTP 503 when MySQL is unavailable.
 
 The Docker image builds with development dependencies in a separate stage,
 contains only production Node dependencies, runs as the unprivileged `node`
@@ -452,7 +468,7 @@ The current Batch 1 implementation has been tested for:
 - Polaris Web Components: https://shopify.dev/docs/api/app-home/polaris-web-components
 - React Router: https://reactrouter.com/
 - Prisma: https://www.prisma.io/docs
-- SQLite: https://www.sqlite.org/docs.html
+- MySQL: https://dev.mysql.com/doc/
 
 ## License
 

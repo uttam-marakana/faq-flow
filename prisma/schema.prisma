@@ -9,7 +9,7 @@ generator client {
 // enough when changing adapters.
 // See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -18,9 +18,9 @@ model Session {
   shop                String
   state               String
   isOnline            Boolean   @default(false)
-  scope               String?
+  scope               String?   @db.Text
   expires             DateTime?
-  accessToken         String
+  accessToken         String    @db.Text
   userId              BigInt?
   firstName           String?
   lastName            String?
@@ -29,16 +29,16 @@ model Session {
   locale              String?
   collaborator        Boolean?  @default(false)
   emailVerified       Boolean?  @default(false)
-  refreshToken        String?
+  refreshToken        String?   @db.Text
   refreshTokenExpires DateTime?
 }
 
 model Category {
   id          String   @id @default(cuid())
   shop        String
-  name        String
+  name        String   @db.VarChar(255)
   slug        String
-  description String?
+  description String?  @db.Text
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -53,50 +53,19 @@ model Faq {
   id         String   @id @default(cuid())
   shop       String
   categoryId String?
-  question   String
-  answer     String
+  question   String   @db.Text
+  answer     String   @db.LongText
   status     String   @default("draft")
   sortOrder  Int      @default(0)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  category    Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  groups      FaqGroup[]
-  products    FaqProduct[]
-  collections FaqCollection[]
+  category Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  products FaqProduct[]
 
   @@index([shop])
   @@index([categoryId])
   @@map("FAQ")
-}
-
-model Group {
-  id          String   @id @default(cuid())
-  shop        String
-  name        String
-  slug        String
-  description String?
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  faqs FaqGroup[]
-
-  @@unique([shop, slug])
-  @@index([shop])
-}
-
-model FaqGroup {
-  faqId     String
-  groupId   String
-  sortOrder Int    @default(0)
-
-  faq   Faq   @relation(fields: [faqId], references: [id], onDelete: Cascade)
-  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
-
-  @@id([faqId, groupId])
-  @@index([groupId, sortOrder])
-  @@index([faqId])
 }
 
 model FaqProduct {
@@ -112,33 +81,17 @@ model FaqProduct {
   @@index([faqId, sortOrder])
 }
 
-model FaqCollection {
-  faqId         String
-  collectionGid String
-  sortOrder     Int      @default(0)
-  createdAt     DateTime @default(now())
-
-  faq Faq @relation(fields: [faqId], references: [id], onDelete: Cascade)
-
-  @@id([faqId, collectionGid])
-  @@index([collectionGid])
-  @@index([faqId, sortOrder])
-}
-
 model FaqAnalyticsEvent {
-  id            String   @id @default(cuid())
-  shop          String
-  eventType     String
-  faqId         String?
-  categoryId    String?
-  groupId       String?
-  productGid    String?
-  collectionGid String?
-  occurredAt    DateTime
-  createdAt     DateTime @default(now())
+  id         String   @id @default(cuid())
+  shop       String
+  eventType  String
+  faqId      String?
+  categoryId String?
+  productGid String?
+  occurredAt DateTime
+  createdAt  DateTime @default(now())
 
   @@index([shop, eventType, occurredAt])
   @@index([shop, faqId, occurredAt])
   @@index([shop, categoryId, occurredAt])
-  @@index([shop, groupId, occurredAt])
 }

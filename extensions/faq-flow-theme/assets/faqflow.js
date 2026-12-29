@@ -65,7 +65,6 @@
     "faq_expand",
     "faq_search",
     "faq_category_filter",
-    "faq_group_filter",
     "faq_pagination",
   ]);
 
@@ -201,9 +200,6 @@
       productGid: block.dataset.productId
         ? `gid://shopify/Product/${block.dataset.productId}`
         : null,
-      collectionGid: block.dataset.collectionId
-        ? `gid://shopify/Collection/${block.dataset.collectionId}`
-        : null,
     };
   }
 
@@ -223,9 +219,7 @@
       eventType,
       faqId: details.faqId || null,
       categoryId: details.categoryId || null,
-      groupId: details.groupId || null,
       productGid: context.productGid,
-      collectionGid: context.collectionGid,
       occurredAt: new Date().toISOString(),
     });
 
@@ -445,14 +439,6 @@
     }
   }
 
-  function getRequestCacheKey(productId, collectionId) {
-    const productKey = productId || "";
-
-    const collectionKey = collectionId || "";
-
-    return `${productKey}::${collectionKey}`;
-  }
-
   function getFaqRequest(endpoint) {
     if (requestCache.has(endpoint)) {
       return requestCache.get(endpoint);
@@ -505,8 +491,6 @@
 
     const categoriesElement = block.querySelector("[data-faqflow-categories]");
 
-    const groupsElement = block.querySelector("[data-faqflow-groups]");
-
     const searchElement = block.querySelector(
       "[data-faqflow-search], .faqflow__search-input",
     );
@@ -535,8 +519,6 @@
 
     const productId = block.dataset.productId?.trim() || "";
 
-    const collectionId = block.dataset.collectionId?.trim() || "";
-
     const paginationEnabled = block.dataset.paginationEnabled === "true";
 
     const configuredPaginationSize = Number.parseInt(
@@ -553,8 +535,6 @@
     let faqData = null;
 
     let activeCategory = block.dataset.defaultCategory?.trim() || "";
-
-    let activeGroup = block.dataset.defaultGroup?.trim() || "";
 
     let currentPage = 1;
 
@@ -649,44 +629,8 @@
       } found for "${searchTerm}".`;
     }
 
-    function getGroupSortOrder(faq, groupId) {
-      const group = faq.groups?.find((item) => item.id === groupId);
-
-      return group ? Number(group.sortOrder) || 0 : Number.MAX_SAFE_INTEGER;
-    }
-
-    function sortFaqsByActiveGroup(faqs) {
-      if (!activeGroup) {
-        return [...faqs];
-      }
-
-      return [...faqs].sort((a, b) => {
-        const aOrder = getGroupSortOrder(a, activeGroup);
-
-        const bOrder = getGroupSortOrder(b, activeGroup);
-
-        if (aOrder !== bOrder) {
-          return aOrder - bOrder;
-        }
-
-        const aSortOrder = Number(a.sortOrder) || 0;
-
-        const bSortOrder = Number(b.sortOrder) || 0;
-
-        if (aSortOrder !== bSortOrder) {
-          return aSortOrder - bSortOrder;
-        }
-
-        return String(a.question || "").localeCompare(String(b.question || ""));
-      });
-    }
-
     function hasFaqsForCategory(categoryId) {
       return faqData.categoryIdsWithFaqs.has(categoryId);
-    }
-
-    function hasFaqsForGroup(groupId) {
-      return faqData.groupIdsWithFaqs.has(groupId);
     }
 
     function getVisibleCategories() {
@@ -695,19 +639,12 @@
       );
     }
 
-    function getVisibleGroups() {
-      return faqData.groups.filter((group) => hasFaqsForGroup(group.id));
-    }
-
     function getFilteredFaqs() {
       const searchTerm = normalizeSearchText(searchElement?.value || "");
 
       return faqData.faqs.filter((faq) => {
         const matchesCategory =
           !activeCategory || faq.category?.id === activeCategory;
-
-        const matchesGroup =
-          !activeGroup || faq.groups?.some((group) => group.id === activeGroup);
 
         const questionText = faq._searchQuestion;
 
@@ -718,19 +655,13 @@
           questionText.includes(searchTerm) ||
           answerText.includes(searchTerm);
 
-        return matchesCategory && matchesGroup && matchesSearch;
+        return matchesCategory && matchesSearch;
       });
     }
 
     function getFilterMatchedFaqs() {
       return faqData.faqs.filter((faq) => {
-        const matchesCategory =
-          !activeCategory || faq.category?.id === activeCategory;
-
-        const matchesGroup =
-          !activeGroup || faq.groups?.some((group) => group.id === activeGroup);
-
-        return matchesCategory && matchesGroup;
+        return !activeCategory || faq.category?.id === activeCategory;
       });
     }
 
@@ -783,9 +714,7 @@
 
       const searchTerm = normalizeSearchText(searchElement?.value || "");
 
-      const filteredFaqs = getFilteredFaqs();
-
-      const orderedFaqs = sortFaqsByActiveGroup(filteredFaqs);
+      const orderedFaqs = getFilteredFaqs();
 
       const filterMatchedFaqs = getFilterMatchedFaqs();
 
@@ -934,8 +863,6 @@
 
         renderCategories();
 
-        renderGroups();
-
         renderFaqs();
       });
 
@@ -973,98 +900,10 @@
 
           renderCategories();
 
-          renderGroups();
-
           renderFaqs();
         });
 
         categoriesElement.appendChild(button);
-      });
-    }
-
-    function renderGroups() {
-      if (!groupsElement || block.dataset.showGroups !== "true") {
-        return;
-      }
-
-      const visibleGroups = getVisibleGroups();
-
-      groupsElement.replaceChildren();
-
-      if (!visibleGroups.length) {
-        groupsElement.hidden = true;
-
-        return;
-      }
-
-      groupsElement.hidden = false;
-
-      const allButton = document.createElement("button");
-
-      allButton.type = "button";
-
-      allButton.className = "faqflow__group";
-
-      allButton.textContent = "All";
-
-      allButton.dataset.groupId = "";
-
-      allButton.setAttribute("aria-pressed", String(!activeGroup));
-
-      if (!activeGroup) {
-        allButton.classList.add("is-active");
-      }
-
-      allButton.addEventListener("click", () => {
-        activeGroup = "";
-
-        resetPagination();
-
-        queueFaqAnalytics(block, "faq_group_filter");
-
-        renderGroups();
-
-        renderCategories();
-
-        renderFaqs();
-      });
-
-      groupsElement.appendChild(allButton);
-
-      visibleGroups.forEach((group) => {
-        const button = document.createElement("button");
-
-        button.type = "button";
-
-        button.className = "faqflow__group";
-
-        button.textContent = group.name;
-
-        button.dataset.groupId = group.id;
-
-        button.setAttribute("aria-pressed", String(activeGroup === group.id));
-
-        if (activeGroup === group.id) {
-          button.classList.add("is-active");
-        }
-
-        button.addEventListener("click", () => {
-          activeGroup = group.id;
-
-          resetPagination();
-
-          queueFaqAnalytics(block, "faq_group_filter", {
-            groupId: group.id,
-          });
-
-          renderGroups();
-
-          renderCategories();
-
-          renderFaqs();
-        });
-
-        groupsElement.appendChild(button);
       });
     }
 
@@ -1080,18 +919,6 @@
           activeCategory = "";
         }
       }
-
-      if (activeGroup) {
-        const defaultGroup = faqData.groups.find(
-          (group) => group.slug === activeGroup,
-        );
-
-        if (defaultGroup && hasFaqsForGroup(defaultGroup.id)) {
-          activeGroup = defaultGroup.id;
-        } else {
-          activeGroup = "";
-        }
-      }
     }
 
     function normalizeFaqData(data) {
@@ -1101,51 +928,21 @@
         faqs: Array.isArray(data?.faqs) ? data.faqs : [],
 
         categories: Array.isArray(data?.categories) ? data.categories : [],
-
-        groups: Array.isArray(data?.groups) ? data.groups : [],
       };
 
       const categoryIdsWithFaqs = new Set();
-
-      const groupIdsWithFaqs = new Set();
 
       normalized.faqs = normalized.faqs.map((faq) => {
         const sanitizedAnswer = sanitizeFaqHtml(faq.answer);
 
         const answerText = htmlToTextFromSanitizedHtml(sanitizedAnswer);
 
-        const groups = Array.isArray(faq.groups)
-          ? faq.groups
-
-              .map((group) => {
-                if (group?.group) {
-                  return {
-                    ...group.group,
-
-                    sortOrder: group.sortOrder ?? group.group.sortOrder ?? 0,
-                  };
-                }
-
-                return group;
-              })
-
-              .filter(Boolean)
-          : [];
-
         if (faq.category?.id) {
           categoryIdsWithFaqs.add(faq.category.id);
         }
 
-        groups.forEach((group) => {
-          if (group?.id) {
-            groupIdsWithFaqs.add(group.id);
-          }
-        });
-
         return {
           ...faq,
-
-          groups,
 
           _sanitizedAnswer: sanitizedAnswer,
 
@@ -1158,8 +955,6 @@
       });
 
       normalized.categoryIdsWithFaqs = categoryIdsWithFaqs;
-
-      normalized.groupIdsWithFaqs = groupIdsWithFaqs;
 
       return normalized;
     }
@@ -1181,7 +976,7 @@
         return;
       }
 
-      const filteredFaqs = sortFaqsByActiveGroup(getFilteredFaqs());
+      const filteredFaqs = getFilteredFaqs();
 
       const totalPages = Math.ceil(filteredFaqs.length / paginationSize);
 
@@ -1209,30 +1004,19 @@
         params.set("product_id", productId);
       }
 
-      if (collectionId) {
-        params.set("collection_id", collectionId);
-      }
-
       const queryString = params.toString();
 
       const endpoint = queryString
         ? `/apps/faqflow?${queryString}`
         : "/apps/faqflow";
 
-      const requestCacheKey = getRequestCacheKey(productId, collectionId);
-
-      const cachedEndpoint =
-        requestCacheKey === "::" ? endpoint : `${endpoint}::${requestCacheKey}`;
-
-      const data = await getFaqRequest(cachedEndpoint);
+      const data = await getFaqRequest(endpoint);
 
       faqData = normalizeFaqData(data);
 
       validateDefaultFilters();
 
       renderCategories();
-
-      renderGroups();
 
       renderFaqs();
     } catch (error) {
